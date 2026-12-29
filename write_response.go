@@ -11,32 +11,65 @@ import (
 	"strings"
 )
 
+// WriteResponse renders root fully into a buffer BEFORE writing
+// anything, then sets headers and writes once. A render error
+// therefore surfaces before any byte reaches the client, so the
+// caller can still send a proper 500.
+//
+// Use StreamResponse when buffering the whole page is unacceptable.
 func WriteResponse(w http.ResponseWriter, root Element, scripts ...[]byte) error {
 
 	if root.GetTagName() != htmlTagName {
 		return errors.New("writing response requires html element")
 	}
 
-	var body Element
-	for body = range root.GetElementsByTagName("body") {
-		break
-	}
-
-	var getScripts = func() iter.Seq[Element] {
-		return func(yield func(Element) bool) {
-			for _, script := range scripts {
-				if !yield(Script(script)) {
-					return
-				}
-			}
+	if len(scripts) > 0 {
+		if body := getBody(root); body != nil {
+			body.Append(OnDemand(func() iter.Seq[Element] {
+				return getScripts(scripts...)
+			}))
 		}
 	}
 
-	if body != nil {
-		body.Append(OnDemand(getScripts))
+	var buf bytes.Buffer
+	if err := root.Write(&buf); err != nil {
+		return err
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+
+	csp, err := contentSecurityPolicy(scripts...)
+	if err != nil {
+		return err
+	}
+	w.Header().Set("Content-Security-Policy", csp)
+
+	if _, err := w.Write(buf.Bytes()); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// StreamResponse is the explicit streaming mode: headers are set and
+// the body is streamed as it is rendered. The caller accepts that
+// headers are already sent when a render error occurs mid-stream.
+func StreamResponse(w http.ResponseWriter, root Element, scripts ...[]byte) error {
+
+	if root.GetTagName() != htmlTagName {
+		return errors.New("writing response requires html element")
+	}
+
+	if len(scripts) > 0 {
+		if body := getBody(root); body != nil {
+			body.Append(OnDemand(func() iter.Seq[Element] {
+				return getScripts(scripts...)
+			}))
+		}
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+
 	csp, err := contentSecurityPolicy(scripts...)
 	if err != nil {
 		return err
@@ -46,31 +79,56 @@ func WriteResponse(w http.ResponseWriter, root Element, scripts ...[]byte) error
 	return root.Write(w)
 }
 
+func getBody(root Element) Element {
+	var body Element
+	for body = range root.GetElementsByTagName(bodyTagName) {
+		break
+	}
+	return body
+}
+
+func getScripts(scripts ...[]byte) iter.Seq[Element] {
+	return func(yield func(Element) bool) {
+		for _, script := range scripts {
+			if !yield(Script(script)) {
+				return
+			}
+		}
+	}
+}
+
+// contentSecurityPolicy always emits script-src — 'none' when the page
+// has no scripts — and joins directives without an empty leading
+// slot, so the header never starts with ';'.
 func contentSecurityPolicy(scripts ...[]byte) (string, error) {
 
 	var scriptCsp string
-	scriptDigests := make([]string, 0, len(scripts))
 
-	for _, script := range scripts {
+	if len(scripts) > 0 {
+		scriptDigests := make([]string, 0, len(scripts))
 
-		sh, err := computeSha256(bytes.NewReader(script))
-		if err != nil {
-			return "", err
+		for _, script := range scripts {
+
+			sh, err := computeSha256(bytes.NewReader(script))
+			if err != nil {
+				return "", err
+			}
+
+			scriptDigests = append(scriptDigests, "'sha256-"+sh+"'")
 		}
 
-		scriptDigests = append(scriptDigests, "'sha256-"+sh+"'")
-	}
-
-	if len(scriptDigests) > 0 {
 		scriptCsp = "script-src " + strings.Join(scriptDigests, " ")
+	} else {
+		scriptCsp = "script-src 'none'"
 	}
 
-	objectCsp := "object-src 'none'"
-	frameAncestorsCsp := "frame-ancestors 'self'"
-	baseUriCsp := "base-uri 'self'"
-	formActionCsp := "form-action 'self'"
-
-	return strings.Join([]string{scriptCsp, objectCsp, frameAncestorsCsp, baseUriCsp, formActionCsp}, "; "), nil
+	return strings.Join([]string{
+		scriptCsp,
+		"object-src 'none'",
+		"frame-ancestors 'self'",
+		"base-uri 'self'",
+		"form-action 'self'",
+	}, "; "), nil
 }
 
 func computeSha256(reader io.Reader) (string, error) {

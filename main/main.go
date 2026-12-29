@@ -60,8 +60,7 @@ func aboveTheFold() iter.Seq[strom.Element] {
 				)) {
 				return
 			}
-			if !yield(strom.Comment("span").
-				SetTextContent("Test Text")) {
+			if !yield(strom.Comment("Test Text")) {
 				return
 			}
 		}
