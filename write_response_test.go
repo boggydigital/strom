@@ -61,7 +61,7 @@ func (writeFailedError) Error() string { return "write failed" }
 var errWriteFailed = writeFailedError{}
 
 func TestWriteResponseBasics(t *testing.T) {
-	root, body := RootBody("t")
+	root, body := RootBody("t", "en")
 	body.Append(CreateText("p", "hello"))
 
 	w := &fakeResponseWriter{}
@@ -80,7 +80,7 @@ func TestWriteResponseBasics(t *testing.T) {
 }
 
 func TestScriptAssetPlacedAtBodyEndAndDigestInCSP(t *testing.T) {
-	root, _ := RootBody("t")
+	root, _ := RootBody("t", "en")
 	js := NewScriptAsset([]byte("console.log(1);"))
 	w := &fakeResponseWriter{}
 	if err := WriteResponse(w, root, js); err != nil {
@@ -100,7 +100,7 @@ func TestScriptAssetPlacedAtBodyEndAndDigestInCSP(t *testing.T) {
 }
 
 func TestStyleAssetPlacedInHead(t *testing.T) {
-	root, _ := RootBody("t")
+	root, _ := RootBody("t", "en")
 	css := NewStyleAsset([]byte(".x { color: red; }"))
 	w := &fakeResponseWriter{}
 	if err := WriteResponse(w, root, css); err != nil {
@@ -141,7 +141,7 @@ func TestRenderErrorPropagates(t *testing.T) {
 	// it cannot become a clean 500. Such errors are deterministic
 	// content mistakes (reserved attributes, raw breakouts) that
 	// tests catch on first run.
-	root, body := RootBody("t")
+	root, body := RootBody("t", "en")
 	body.Append(Create("div").SetAttribute("style", "x")) // reserved attr
 
 	w := &fakeResponseWriter{}
@@ -152,7 +152,7 @@ func TestRenderErrorPropagates(t *testing.T) {
 
 func TestWriteErrorPropagates(t *testing.T) {
 	// defect 6: errors are not swallowed
-	root, body := RootBody("t")
+	root, body := RootBody("t", "en")
 	body.Append(CreateText("p", "hello"))
 
 	w := &failingWriter{failAfter: 0}

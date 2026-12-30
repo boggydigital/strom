@@ -20,7 +20,7 @@ var pageStylesheet []byte
 //go:embed "styles/atoms.css"
 var atomicsStylesheet []byte
 
-// RootBody creates the doctype/html/head/body scaffold with lang "en".
+// RootBody creates the doctype/html/head/body scaffold.
 func RootBody(title, lang string, bodyAtoms ...atoms.Atom) (root Element, body Element) {
 	root = DoctypeHtml().
 		SetAttribute("id", "_top").

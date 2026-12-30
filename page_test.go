@@ -7,7 +7,7 @@ import (
 
 func TestColorSchemeMetaIsWellFormed(t *testing.T) {
 	// probe from the review: <meta color-scheme='light dark'> is ignored
-	root, _ := RootBody("t")
+	root, _ := RootBody("t", "en")
 	html := toHTML(root)
 	want := `<meta name="color-scheme" content="light dark">`
 	if !strings.Contains(html, want) {
@@ -18,20 +18,20 @@ func TestColorSchemeMetaIsWellFormed(t *testing.T) {
 	}
 }
 
-func TestLangDefaultAndCustom(t *testing.T) {
-	root, _ := RootBody("t")
+func TestLangAttribute(t *testing.T) {
+	root, _ := RootBody("t", "en")
 	if !strings.Contains(toHTML(root), `lang="en"`) {
-		t.Errorf("default lang missing")
+		t.Errorf("lang=en missing")
 	}
 
-	root, _ = RootBodyLang("t", "ru")
+	root, _ = RootBody("t", "ru")
 	if !strings.Contains(toHTML(root), `<html id="_top" lang="ru">`) {
-		t.Errorf("custom lang missing")
+		t.Errorf("lang=ru missing")
 	}
 }
 
 func TestHeadStructure(t *testing.T) {
-	root, body := RootBody("hello")
+	root, body := RootBody("hello", "en")
 	html := toHTML(root)
 
 	if !strings.HasPrefix(html, "<!doctype html>") {

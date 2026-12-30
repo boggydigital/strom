@@ -252,7 +252,7 @@ func TestDOMQueries(t *testing.T) {
 // comments, atoms and OnDemand children. Shared by the golden tests
 // here and TestFullResponseGolden in write_response_test.go.
 func buildSamplePage() Element {
-	root, body := RootBody("Golden test")
+	root, body := RootBody("Golden test", "en")
 	body.Append(
 		Create("div", atoms.FlexCol(sizes.Normal)...).
 			AddClass("page").
