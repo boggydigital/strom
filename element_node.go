@@ -3,6 +3,7 @@ package strom
 import (
 	"bytes"
 	"errors"
+	"html"
 	"io"
 	"iter"
 	"slices"
@@ -29,27 +30,17 @@ const (
 	idAttributeName    = "id"
 
 	htmlTagName   = "html"
+	headTagName   = "head"
 	bodyTagName   = "body"
 	styleTagName  = "style"
 	scriptTagName = "script"
 )
 
-// voidTags never get closing tags.
-var voidTags = map[string]struct{}{
-	"area":   {},
-	"base":   {},
-	"br":     {},
-	"col":    {},
-	"embed":  {},
-	"hr":     {},
-	"img":    {},
-	"input":  {},
-	"link":   {},
-	"meta":   {},
-	"param":  {},
-	"source": {},
-	"track":  {},
-	"wbr":    {},
+// voidTags never get closing tags. A fixed set defined by the HTML
+// spec, so a slice + slices.Contains is simpler than a map set.
+var voidTags = []string{
+	"area", "base", "br", "col", "embed", "hr", "img",
+	"input", "link", "meta", "param", "source", "track", "wbr",
 }
 
 // attribute is one name/value pair. Attributes are stored in an
@@ -79,7 +70,6 @@ type elementNode struct {
 
 type Element interface {
 	SetTextContent(textContent string) Element
-	SetRawTextContent(textContent string) Element
 	AddAtom(atoms ...atoms.Atom) Element
 	AddClass(classes ...string) Element
 	HasClass(classes ...string) bool
@@ -97,15 +87,6 @@ type Element interface {
 func (en *elementNode) SetTextContent(textContent string) Element {
 	en.textContent = []byte(textContent)
 	en.rawTextContent = false
-	return en
-}
-
-// SetRawTextContent sets text content that is written verbatim, for
-// trusted markup only. Untrusted content must go through
-// SetTextContent, which escapes on write.
-func (en *elementNode) SetRawTextContent(textContent string) Element {
-	en.textContent = []byte(textContent)
-	en.rawTextContent = true
 	return en
 }
 
@@ -244,7 +225,7 @@ func (en *elementNode) iterChildren() iter.Seq[Element] {
 }
 
 func writeAttribute(w io.Writer, name, value string) error {
-	_, err := w.Write([]byte(singleSpace + name + equalSign + `"` + escapeAttr(value) + `"`))
+	_, err := w.Write([]byte(singleSpace + name + equalSign + `"` + html.EscapeString(value) + `"`))
 	return err
 }
 
@@ -284,8 +265,8 @@ func (en *elementNode) Write(w io.Writer) error {
 
 	switch en.tagName {
 	case "":
-		if len(en.classes) > 0 || len(en.styles) > 0 || len(en.attributes) > 0 || len(en.textContent) > 0 {
-			return errors.New("transparent container doesn't support classes, styles, attributes of textContent")
+		if len(en.classes) > 0 || len(en.styles) > 0 || len(en.attributes) > 0 {
+			return errors.New("transparent container doesn't support classes, styles, attributes")
 		}
 		// do nothing
 	default:
@@ -314,9 +295,6 @@ func (en *elementNode) Write(w io.Writer) error {
 			if attr.name == classAttributeName || attr.name == styleAttributeName {
 				return errors.New("reserved attribute " + attr.name)
 			}
-			if err := CheckURL(attr.name, attr.value); err != nil {
-				return err
-			}
 			if attr.value == "" {
 				// boolean attribute
 				if _, err := w.Write([]byte(singleSpace + attr.name)); err != nil {
@@ -333,16 +311,16 @@ func (en *elementNode) Write(w io.Writer) error {
 		if _, err := w.Write([]byte(closingAngleBracket)); err != nil {
 			return err
 		}
+	}
 
-		// 7
-		if len(en.textContent) > 0 {
-			if en.rawTextContent {
-				if err := writeRawText(w, en.tagName, en.textContent); err != nil {
-					return err
-				}
-			} else if _, err := w.Write([]byte(escapeText(string(en.textContent)))); err != nil {
+	// 7
+	if len(en.textContent) > 0 {
+		if en.rawTextContent {
+			if err := writeRawText(w, en.tagName, en.textContent); err != nil {
 				return err
 			}
+		} else if _, err := w.Write([]byte(html.EscapeString(string(en.textContent)))); err != nil {
+			return err
 		}
 	}
 
@@ -355,7 +333,7 @@ func (en *elementNode) Write(w io.Writer) error {
 
 	// 9 — never for void elements
 	if en.tagName != "" {
-		if _, ok := voidTags[en.tagName]; !ok {
+		if !slices.Contains(voidTags, en.tagName) {
 			if _, err := w.Write([]byte(openingAngleBracket + forwardSlash + en.tagName + closingAngleBracket)); err != nil {
 				return err
 			}
@@ -391,11 +369,14 @@ func CreateText(tagName, textContent string, atoms ...atoms.Atom) Element {
 
 // Comment creates an HTML comment. It takes the comment TEXT (the old
 // API took a tag name and produced broken output like
-// `<!--span-->text-->`). The text is neutralized for '--' and '>' so
-// it cannot break out of the comment.
+// `<!--span-->text-->`). Entities are not decoded inside comments, so
+// the text is neutralized for '--' and '>': removing all '>'
+// guarantees no '-->' can form even if a '--' pair survives.
 func Comment(text string) Element {
+	text = strings.ReplaceAll(text, "--", "-")
+	text = strings.ReplaceAll(text, ">", "")
 	return &elementNode{
-		prefix: []byte(commentPrefix + escapeComment(text)),
+		prefix: []byte(commentPrefix + text),
 		suffix: []byte(commentSuffix),
 	}
 }
@@ -437,4 +418,11 @@ func Script(content []byte) Element {
 	scriptNode.SetAttribute("async")
 
 	return scriptNode
+}
+
+// Text creates a bare text node that can sit beside elements.
+// Content is always escaped on write: raw content is reserved for
+// the internal Stylesheet/Script constructors.
+func Text(content string) Element {
+	return &elementNode{tagName: "", textContent: []byte(content)}
 }

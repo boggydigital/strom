@@ -29,15 +29,32 @@ func TestXSSProbes(t *testing.T) {
 
 	// probe string: x' onmouseover='alert(1) creates a real attribute
 	el = Create("div").SetAttribute("title", "x' onmouseover='alert(1)")
-	want = `<div title="x' onmouseover='alert(1)"></div>`
+	want = `<div title="x&#39; onmouseover=&#39;alert(1)"></div>`
 	if got := toHTML(el); got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 	// probe string: double-quote breakout
 	el = Create("div").SetAttribute("title", `x" onmouseover="alert(1)`)
-	want = `<div title="x&quot; onmouseover=&quot;alert(1)"></div>`
+	want = `<div title="x&#34; onmouseover=&#34;alert(1)"></div>`
 	if got := toHTML(el); got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestCommentSanitization(t *testing.T) {
+	html := toHTML(Comment("safe --> <script>alert(1)</script>"))
+	if strings.Contains(html[:len(html)-3], "-->") {
+		t.Errorf("comment sanitization left a terminator: %q", html)
+	}
+	if strings.Contains(html, "<script>") {
+		t.Errorf("comment sanitization left markup: %q", html)
+	}
+}
+
+func TestCommentRoundTrip(t *testing.T) {
+	want := "<!--hello world-->"
+	if got := toHTML(Comment("hello world")); got != want {
+		t.Errorf("Comment = %q, want %q", got, want)
 	}
 }
 
@@ -171,16 +188,18 @@ func TestBooleanAttribute(t *testing.T) {
 	}
 }
 
-func TestSetRawTextContent(t *testing.T) {
-	el := Create("p").SetRawTextContent("<b>trusted</b>")
-	want := "<p><b>trusted</b></p>"
-	if got := toHTML(el); got != want {
-		t.Errorf("got %q, want %q", got, want)
+func TestRawTextContentIsInternalOnly(t *testing.T) {
+	// raw content is reserved for the internal Stylesheet/Script
+	// constructors; there is no public raw setter (XSS footgun)
+	if got := toHTML(Stylesheet([]byte(".x { color: red; }"))); got != "<style>.x { color: red; }</style>" {
+		t.Errorf("Stylesheet = %q", got)
 	}
-
-	// switching back to escaped content
-	el.SetTextContent("<b>untrusted</b>")
-	want = "<p>&lt;b&gt;untrusted&lt;/b&gt;</p>"
+	if got := toHTML(Script([]byte("console.log(1);"))); got != `<script async>console.log(1);</script>` {
+		t.Errorf("Script = %q", got)
+	}
+	// ordinary text content is always escaped
+	el := Create("p").SetTextContent("<b>untrusted</b>")
+	want := "<p>&lt;b&gt;untrusted&lt;/b&gt;</p>"
 	if got := toHTML(el); got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
@@ -293,5 +312,44 @@ func TestGoldenNoRawXSS(t *testing.T) {
 	}
 	if !strings.Contains(html, "&lt;world&gt;") {
 		t.Errorf("escaped markup missing")
+	}
+}
+
+func TestTextNodesBesideElements(t *testing.T) {
+	el := Create("div").
+		Append(
+			Create("span").SetTextContent("a"),
+			Text("b"),
+			Create("span").SetTextContent("c"),
+		)
+	want := "<div><span>a</span>b<span>c</span></div>"
+	if got := toHTML(el); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestTextNodesEscaped(t *testing.T) {
+	el := Create("div").Append(Text("a<b"))
+	want := "<div>a&lt;b</div>"
+	if got := toHTML(el); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestDOMQueriesSkipTextNodes(t *testing.T) {
+	el := Create("div").
+		Append(
+			Text("loose text"),
+			CreateText("span", "x").SetAttribute("id", "s1"),
+		)
+	if found := el.GetElementById("s1"); found == nil {
+		t.Errorf("GetElementById failed with text node sibling")
+	}
+	n := 0
+	for range el.GetElementsByTagName("span") {
+		n++
+	}
+	if n != 1 {
+		t.Errorf("span count = %d, want 1", n)
 	}
 }

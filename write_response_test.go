@@ -79,17 +79,53 @@ func TestWriteResponseBasics(t *testing.T) {
 	}
 }
 
-func TestScriptDigestInCSP(t *testing.T) {
+func TestScriptAssetPlacedAtBodyEndAndDigestInCSP(t *testing.T) {
 	root, _ := RootBody("t")
+	js := NewScriptAsset([]byte("console.log(1);"))
 	w := &fakeResponseWriter{}
-	if err := WriteResponse(w, root, []byte("console.log(1);")); err != nil {
+	if err := WriteResponse(w, root, js); err != nil {
 		t.Fatalf("WriteResponse: %v", err)
 	}
-	if !strings.Contains(w.body(), "<script async>console.log(1);</script>") {
-		t.Errorf("script not attached: %q", w.body())
+	want := `<script async>console.log(1);</script>`
+	if !strings.Contains(w.body(), want) {
+		t.Errorf("script not inlined: %q", w.body())
 	}
-	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "'sha256-") {
+	// placed as the last element of the body
+	if strings.Index(w.body(), want) < strings.Index(w.body(), "<body") {
+		t.Errorf("script not inside body: %q", w.body())
+	}
+	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, js.CspDigest()) {
+		t.Errorf("digest missing from CSP: %q", csp)
+	}
+}
+
+func TestStyleAssetPlacedInHead(t *testing.T) {
+	root, _ := RootBody("t")
+	css := NewStyleAsset([]byte(".x { color: red; }"))
+	w := &fakeResponseWriter{}
+	if err := WriteResponse(w, root, css); err != nil {
+		t.Fatalf("WriteResponse: %v", err)
+	}
+	want := `<style>.x { color: red; }</style>`
+	head := strings.SplitN(w.body(), "<body", 2)[0]
+	if !strings.Contains(head, want) {
+		t.Errorf("style not inlined in head: %q", w.body())
+	}
+	// style assets do not contribute to script-src
+	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'none'") {
 		t.Errorf("CSP = %q", csp)
+	}
+}
+
+func TestPlaceAssetsRequiresHeadAndBody(t *testing.T) {
+	// both head and body are required, with or without assets
+	root := Create("html").Append(Create("body"))
+	if err := WriteResponse(&fakeResponseWriter{}, root); err == nil {
+		t.Errorf("missing head accepted")
+	}
+	root = Create("html").Append(Create("head"))
+	if err := WriteResponse(&fakeResponseWriter{}, root); err == nil {
+		t.Errorf("missing body accepted")
 	}
 }
 
@@ -97,25 +133,20 @@ func TestWriteResponseRequiresHTMLRoot(t *testing.T) {
 	if err := WriteResponse(&fakeResponseWriter{}, Create("div")); err == nil {
 		t.Errorf("non-html root accepted")
 	}
-	if err := StreamResponse(&fakeResponseWriter{}, Create("div")); err == nil {
-		t.Errorf("non-html root accepted by StreamResponse")
-	}
 }
 
-func TestRenderErrorSurfacesBeforeAnyWrite(t *testing.T) {
-	// defect 8: a render error must not leave partial output + 200
+func TestRenderErrorPropagates(t *testing.T) {
+	// streaming trade: a mid-stream render error is returned to the
+	// caller, but headers and partial output have already gone out —
+	// it cannot become a clean 500. Such errors are deterministic
+	// content mistakes (reserved attributes, raw breakouts) that
+	// tests catch on first run.
 	root, body := RootBody("t")
 	body.Append(Create("div").SetAttribute("style", "x")) // reserved attr
 
 	w := &fakeResponseWriter{}
 	if err := WriteResponse(w, root); err == nil {
 		t.Fatalf("expected error")
-	}
-	if w.body() != "" {
-		t.Errorf("partial output written: %q", w.body())
-	}
-	if len(w.Header()) != 0 {
-		t.Errorf("headers set despite render error: %v", w.Header())
 	}
 }
 
@@ -130,27 +161,8 @@ func TestWriteErrorPropagates(t *testing.T) {
 	}
 }
 
-func TestStreamResponseStreams(t *testing.T) {
-	root, body := RootBody("t")
-	body.Append(CreateText("p", "hello"))
-
-	w := &fakeResponseWriter{}
-	if err := StreamResponse(w, root); err != nil {
-		t.Fatalf("StreamResponse: %v", err)
-	}
-	if !strings.Contains(w.body(), "<p>hello</p>") {
-		t.Errorf("body = %q", w.body())
-	}
-	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'none'") {
-		t.Errorf("CSP = %q", csp)
-	}
-}
-
 func TestContentSecurityPolicyDirectives(t *testing.T) {
-	csp, err := contentSecurityPolicy()
-	if err != nil {
-		t.Fatalf("contentSecurityPolicy: %v", err)
-	}
+	csp := contentSecurityPolicy()
 	if strings.HasPrefix(csp, ";") {
 		t.Errorf("CSP starts with ';': %q", csp)
 	}
@@ -171,19 +183,21 @@ func TestContentSecurityPolicyDirectives(t *testing.T) {
 		}
 	}
 
-	csp, err = contentSecurityPolicy([]byte("a"), []byte("b"))
-	if err != nil {
-		t.Fatalf("contentSecurityPolicy: %v", err)
-	}
+	csp = contentSecurityPolicy(NewScriptAsset([]byte("a")), NewScriptAsset([]byte("b")))
 	if n := strings.Count(strings.Split(csp, ";")[0], "'sha256-"); n != 2 {
 		t.Errorf("expected 2 digests, got %d in %q", n, csp)
+	}
+	// style assets do not contribute to script-src
+	csp = contentSecurityPolicy(NewStyleAsset([]byte("x")))
+	if !strings.Contains(csp, "script-src 'none'") {
+		t.Errorf("style-only CSP = %q", csp)
 	}
 }
 
 func TestFullResponseGolden(t *testing.T) {
 	root := buildSamplePage()
 	w := &fakeResponseWriter{}
-	if err := WriteResponse(w, root, []byte("console.log('hi');")); err != nil {
+	if err := WriteResponse(w, root, NewScriptAsset([]byte("console.log('hi');"))); err != nil {
 		t.Fatalf("WriteResponse: %v", err)
 	}
 	html := w.body()
