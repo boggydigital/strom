@@ -128,7 +128,7 @@ func Example() {
 	//   </head>
 	//   <body>
 	//     <div class="greeting">Hello &lt;world&gt;</div>
-	//     <script async>console.log('hi');</script>
+	//     <script>console.log('hi');</script>
 	//   </body>
 	// </html>
 }

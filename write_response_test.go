@@ -86,7 +86,7 @@ func TestScriptAssetPlacedAtBodyEndAndDigestInCSP(t *testing.T) {
 	if err := WriteResponse(w, root, js); err != nil {
 		t.Fatalf("WriteResponse: %v", err)
 	}
-	want := `<script async>console.log(1);</script>`
+	want := `<script>console.log(1);</script>`
 	if !strings.Contains(w.body(), want) {
 		t.Errorf("script not inlined: %q", w.body())
 	}
@@ -201,7 +201,7 @@ func TestFullResponseGolden(t *testing.T) {
 		t.Fatalf("WriteResponse: %v", err)
 	}
 	html := w.body()
-	if !strings.Contains(html, "<script async>") {
+	if !strings.Contains(html, "<script>") {
 		t.Errorf("script missing from body")
 	}
 	if !strings.Contains(w.Header().Get("Content-Security-Policy"), "'sha256-") {

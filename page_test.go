@@ -97,7 +97,7 @@ func TestPageResponseStructure(t *testing.T) {
 		t.Errorf("style not inlined in head")
 	}
 	// script asset inlined as <script> at the end of the body
-	scriptTag := "<script async>" + string(page.assets[1].Content) + "</script>"
+	scriptTag := "<script>" + string(page.assets[1].Content) + "</script>"
 	if !strings.Contains(s, scriptTag) {
 		t.Errorf("missing %q", scriptTag)
 	}

@@ -409,15 +409,11 @@ func Stylesheet(content []byte) Element {
 }
 
 func Script(content []byte) Element {
-	scriptNode := &elementNode{
+	return &elementNode{
 		tagName:        scriptTagName,
 		textContent:    content,
 		rawTextContent: true,
 	}
-
-	scriptNode.SetAttribute("async")
-
-	return scriptNode
 }
 
 // Text creates a bare text node that can sit beside elements.

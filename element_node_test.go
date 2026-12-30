@@ -172,7 +172,7 @@ func TestRawTextGuard(t *testing.T) {
 	}
 
 	// raw content passes through
-	if got := toHTML(Script([]byte("console.log(1);"))); got != `<script async>console.log(1);</script>` {
+	if got := toHTML(Script([]byte("console.log(1);"))); got != `<script>console.log(1);</script>` {
 		t.Errorf("got %q", got)
 	}
 	if got := toHTML(Stylesheet([]byte("body { color: red; }"))); got != "<style>body { color: red; }</style>" {
@@ -194,7 +194,7 @@ func TestRawTextContentIsInternalOnly(t *testing.T) {
 	if got := toHTML(Stylesheet([]byte(".x { color: red; }"))); got != "<style>.x { color: red; }</style>" {
 		t.Errorf("Stylesheet = %q", got)
 	}
-	if got := toHTML(Script([]byte("console.log(1);"))); got != `<script async>console.log(1);</script>` {
+	if got := toHTML(Script([]byte("console.log(1);"))); got != `<script>console.log(1);</script>` {
 		t.Errorf("Script = %q", got)
 	}
 	// ordinary text content is always escaped
