@@ -1,24 +1,11 @@
 package strom
 
 import (
-	_ "embed"
 	"iter"
 	"net/http"
 
 	"github.com/boggydigital/strom/vars/atoms"
 )
-
-//go:embed "styles/colors.css"
-var colorStylesheet []byte
-
-//go:embed "styles/units.css"
-var unitsStylesheet []byte
-
-//go:embed "styles/page.css"
-var pageStylesheet []byte
-
-//go:embed "styles/atoms.css"
-var atomicsStylesheet []byte
 
 // RootBody creates the doctype/html/head/body scaffold.
 func RootBody(title, lang string, bodyAtoms ...atoms.Atom) (root Element, body Element) {
@@ -58,19 +45,6 @@ func getHeadChildren() iter.Seq[Element] {
 		if !yield(Create("meta").
 			SetAttribute("name", "format-detection").
 			SetAttribute("content", "telephone=no")) {
-			return
-		}
-
-		if !yield(Stylesheet(colorStylesheet)) {
-			return
-		}
-		if !yield(Stylesheet(unitsStylesheet)) {
-			return
-		}
-		if !yield(Stylesheet(pageStylesheet)) {
-			return
-		}
-		if !yield(Stylesheet(atomicsStylesheet)) {
 			return
 		}
 	}
