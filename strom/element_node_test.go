@@ -5,9 +5,6 @@ import (
 	"iter"
 	"strings"
 	"testing"
-
-	"github.com/boggydigital/strom/vars/atoms"
-	"github.com/boggydigital/strom/vars/sizes"
 )
 
 // toHTML renders an element to a string. Test and golden-file helper.
@@ -17,6 +14,24 @@ func toHTML(el Element) string {
 		return "ERROR: " + err.Error()
 	}
 	return buf.String()
+}
+
+// testAtom is a minimal Atom implementation for exercising strom's atom
+// plumbing (AddAtom/Create/CreateText) without depending on any real
+// atom vocabulary — strui's atoms are the real implementations.
+type testAtom struct{ class string }
+
+func (a testAtom) Class() string { return a.class }
+
+// flexColNormal / flexRowSmall reproduce the class output of the old
+// FlexCol/FlexRow helpers so the golden strings stay byte-identical
+// across the decoupling.
+func flexColNormal() []Atom {
+	return []Atom{testAtom{"d-f"}, testAtom{"ff-cnw"}, testAtom{"rg-n"}, testAtom{"cg-n"}}
+}
+
+func flexRowSmall() []Atom {
+	return []Atom{testAtom{"d-f"}, testAtom{"ff-rnw"}, testAtom{"rg-s"}, testAtom{"cg-s"}}
 }
 
 func TestXSSProbes(t *testing.T) {
@@ -254,7 +269,7 @@ func TestDOMQueries(t *testing.T) {
 func buildSamplePage() Element {
 	root, body := RootBody("Golden test", "en")
 	body.Append(
-		Create("div", atoms.FlexCol(sizes.Normal)...).
+		Create("div", flexColNormal()...).
 			AddClass("page").
 			SetAttribute("id", "main").
 			Append(
@@ -280,7 +295,7 @@ func buildSamplePage() Element {
 }
 
 func TestGoldenString(t *testing.T) {
-	el := Create("div", atoms.FlexRow(sizes.Small)...).
+	el := Create("div", flexRowSmall()...).
 		AddClass("c1").
 		SetAttribute("id", "x").
 		SetStyle("color:red").

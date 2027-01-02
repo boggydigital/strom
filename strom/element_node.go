@@ -8,8 +8,6 @@ import (
 	"iter"
 	"slices"
 	"strings"
-
-	"github.com/boggydigital/strom/vars/atoms"
 )
 
 const (
@@ -70,7 +68,7 @@ type elementNode struct {
 
 type Element interface {
 	SetTextContent(textContent string) Element
-	AddAtom(atoms ...atoms.Atom) Element
+	AddAtom(atoms ...Atom) Element
 	AddClass(classes ...string) Element
 	HasClass(classes ...string) bool
 	GetTagName() string
@@ -90,7 +88,7 @@ func (en *elementNode) SetTextContent(textContent string) Element {
 	return en
 }
 
-func (en *elementNode) AddAtom(atoms ...atoms.Atom) Element {
+func (en *elementNode) AddAtom(atoms ...Atom) Element {
 	for _, at := range atoms {
 		en.AddClass(at.Class())
 	}
@@ -350,7 +348,7 @@ func (en *elementNode) Write(w io.Writer) error {
 	return nil
 }
 
-func Create(tagName string, atoms ...atoms.Atom) Element {
+func Create(tagName string, atoms ...Atom) Element {
 	en := &elementNode{
 		tagName: tagName,
 	}
@@ -358,7 +356,7 @@ func Create(tagName string, atoms ...atoms.Atom) Element {
 	return en.AddAtom(atoms...)
 }
 
-func CreateText(tagName, textContent string, atoms ...atoms.Atom) Element {
+func CreateText(tagName, textContent string, atoms ...Atom) Element {
 	en := &elementNode{
 		tagName:     tagName,
 		textContent: []byte(textContent),

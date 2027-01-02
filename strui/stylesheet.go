@@ -68,6 +68,10 @@ func buildStylesheet() (string, error) {
 		return "", err
 	}
 
+	if err := writeAtomLayer(&b); err != nil {
+		return "", err
+	}
+
 	return b.String(), nil
 }
 

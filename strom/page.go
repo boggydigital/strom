@@ -3,12 +3,10 @@ package strom
 import (
 	"iter"
 	"net/http"
-
-	"github.com/boggydigital/strom/vars/atoms"
 )
 
 // RootBody creates the doctype/html/head/body scaffold.
-func RootBody(title, lang string, bodyAtoms ...atoms.Atom) (root Element, body Element) {
+func RootBody(title, lang string, bodyAtoms ...Atom) (root Element, body Element) {
 	root = DoctypeHtml().
 		SetAttribute("id", "_top").
 		SetAttribute("lang", lang)
